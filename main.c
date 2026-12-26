@@ -23,7 +23,7 @@ int main(int argc, char *argv[])
     int incident_count = 0;
     int t, c;
 
-    setlocale(LC_ALL, "");
+    setlocale(LC_ALL, ".UTF-8");
     setlocale(LC_NUMERIC, "C");
 
     if (argc > 2) {

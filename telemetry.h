@@ -3,57 +3,66 @@
 
 #include <stddef.h>
 
-#define POINTS_COUNT 5
-#define COMP_COUNT 3
-#define K_PARAM 1
-#define D_PARAM 25.0f
-#define EPS 1e-4f
+#define POINTS 5
+#define COMPONENTS 3
+#define DEFAULT_K 3
+#define LIMIT 1.5
 
-enum State {
-    ST_DECLINE = -1,
-    ST_NORM = 0,
-    ST_GROWTH = 1,
-    ST_UNAVAILABLE = 2
-};
+typedef enum { NO_DATA, INVALID_PAIR, NORMAL, ALARM } State;
 
 typedef struct {
     int time;
     int type;
-    int count;
     float value;
 } Incident;
 
 typedef struct {
-    float x[POINTS_COUNT][COMP_COUNT];
-    unsigned char seen[POINTS_COUNT][COMP_COUNT];
-    size_t accepted;
-    size_t skipped;
+    float x[POINTS][COMPONENTS];
+    int seen[POINTS][COMPONENTS];
+    int count;
 } Telemetry;
 
+typedef struct {
+    int n;
+    double min, max, mean, range;
+} Stats;
+
+typedef struct {
+    double q[POINTS][COMPONENTS];
+    State state[POINTS][COMPONENTS];
+    Incident incidents[POINTS];
+    int count;
+    Stats x_stats[COMPONENTS], q_stats[COMPONENTS];
+} Report;
+
 typedef enum {
-    READ_OK,
-    READ_OPEN_ERROR,
-    READ_IO_ERROR,
-    READ_CLOSE_ERROR,
-    READ_BAD_LINE,
-    READ_DUPLICATE,
-    READ_EMPTY,
-    READ_INCOMPLETE
+    READ_OK, OPEN_ERROR, IO_ERROR, CLOSE_ERROR, EMPTY_FILE,
+    BAD_LINE, BAD_RECORD, UNKNOWN_CODE, DUPLICATE
 } ReadStatus;
 
 typedef struct {
     size_t line;
-    int time;
-    int component;
-} ReadDetails;
+    int record;
+} Position;
 
-extern const char *const components[COMP_COUNT];
+extern const char *const names[COMPONENTS];
 
-/* Заполняет data с нуля. details содержит строку ошибки или отсутствующую пару. */
-ReadStatus read_telemetry(const char *path, Telemetry *data, ReadDetails *details);
-float calc_q(float x_curr, float x_prev, float d);
-int check_state(float q_curr, float q_prev, float eps);
-int check_incident(const int states[], int n);
-Incident make_incident(int time, const int states[], const float q[]);
+/* Читает файл. При ошибке в данных pos указывает строку и номер тройки. */
+ReadStatus read_telemetry(const char *path, Telemetry *data, Position *pos);
+
+/* Возвращает натуральный логарифм отношения или NAN при неверной паре. */
+double calc_q(double current, double previous);
+
+/* Проверяет замкнутый интервал [low, high]. */
+State check_state(double q, double low, double high);
+
+/* Индекс единственного проблемного компонента или -1, если инцидента нет. */
+int check_incident(const State states[COMPONENTS]);
+
+/* При допустимом шаге заполняет отчёт заново и возвращает 1. */
+int analyze(const Telemetry *data, int k, Report *report);
+
+/* Записывает журнал текущего расчёта. Возвращает 1 при успехе. */
+int save_incidents(const char *path, const Report *report);
 
 #endif
